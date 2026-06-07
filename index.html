@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Age of Swords: Cloud Ledger</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { 'cinzel': ['Cinzel', 'serif'], 'inter': ['Inter', 'sans-serif'] },
+                    colors: {
+                        stone: { 850: '#242220', 900: '#1c1a19', 950: '#0f0e0d' },
+                        amber: { 600: '#d97706', 900: '#78350f' },
+                        emerald: { 800: '#065f46', 900: '#064e3b' }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f0e0d;
+            color: #d6d3d1;
+            -webkit-tap-highlight-color: transparent;
+        }
+        h1, h2, h3, h4, .cinzel { font-family: 'Cinzel', serif; }
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: #1c1a19; }
+        ::-webkit-scrollbar-thumb { background: #44403c; }
+        
+        .input-aos {
+            background-color: #1c1a19;
+            border: 1px solid #44403c;
+            color: #f5f5f4;
+            padding: 0.5rem 0.75rem;
+            border-radius: 0.25rem;
+            width: 100%;
+            font-size: 0.9rem;
+        }
+        .input-aos:focus { outline: none; border-color: #d97706; }
+        
+        .btn-aos {
+            background-color: #064e3b;
+            color: #f5f5f4;
+            font-family: 'Cinzel', serif;
+            font-weight: 600;
+            padding: 0.5rem 1rem;
+            border-radius: 0.25rem;
+            border: 1px solid #065f46;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            transition: all 0.2s ease;
+            cursor: pointer;
+            text-align: center;
+        }
+        .btn-aos:active { transform: scale(0.98); }
+        .btn-amber { background-color: #78350f; border-color: #d97706; }
+        .btn-stone { background-color: #242220; border-color: #44403c; }
+        .btn-red { background-color: #7f1d1d; border-color: #991b1b; }
+        
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .nav-item.active { color: #d97706; border-top: 2px solid #d97706; background-color: #1c1a19; }
+        
+        .improvement-card.unlocked { border-color: #065f46; background-color: rgba(6, 78, 59, 0.2); }
+        .improvement-card.locked { border-color: #44403c; filter: grayscale(50%); }
+    </style>
+</head>
+<body class="flex flex-col h-screen overflow-hidden">
+
+    <!-- Header -->
+    <header class="bg-stone-900 border-b border-stone-800 p-4 shadow-md z-10 flex flex-col shrink-0">
+        <div class="flex justify-between items-start">
+            <h1 class="text-xl text-amber-600 font-bold tracking-wider">Age of Swords</h1>
+            <div id="cloud-status" class="text-[10px] text-stone-500 uppercase flex items-center gap-1 mt-1">
+                <i class="fa-solid fa-cloud text-stone-600" id="cloud-icon"></i> <span id="cloud-text">Connecting...</span>
+            </div>
+        </div>
+        
+        <!-- Campaign Manager -->
+        <div class="flex items-center mt-3 space-x-2">
+            <select id="campaign-selector" class="bg-stone-850 text-amber-600 border border-stone-700 rounded p-1.5 text-sm font-bold cinzel flex-1 outline-none" onchange="switchCampaign(this.value)">
+                <!-- Options populated dynamically -->
+            </select>
+            <button onclick="toggleNewCampaignModal()" class="bg-stone-800 hover:bg-stone-700 text-stone-300 border border-stone-600 rounded px-3 py-1.5 transition" title="New Campaign">
+                <i class="fa-solid fa-folder-plus"></i>
+            </button>
+            <button onclick="document.getElementById('import-file').click()" class="bg-stone-800 hover:bg-stone-700 text-stone-300 border border-stone-600 rounded px-3 py-1.5 transition" title="Load Ledger Data">
+                <i class="fa-solid fa-file-import"></i>
+            </button>
+            <button onclick="exportData()" class="bg-stone-800 hover:bg-stone-700 text-stone-300 border border-stone-600 rounded px-3 py-1.5 transition" title="Save Ledger Data">
+                <i class="fa-solid fa-file-export"></i>
+            </button>
+            <input type="file" id="import-file" accept=".json" class="hidden" onchange="importData(event)">
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 overflow-y-auto p-4 pb-24" id="main-content">
+        
+        <!-- ROSTER TAB -->
+        <section id="tab-roster" class="tab-content active">
+            <div class="flex justify-between items-center mb-4 border-b border-stone-700 pb-2">
+                <h2 class="text-2xl text-stone-100">The Guild Roster</h2>
+                <div id="expedition-status" class="text-xs text-stone-400 cinzel">Active: 0</div>
+            </div>
+            
+            <button onclick="toggleNewCharacterForm()" class="btn-aos w-full mb-6"><i class="fa-solid fa-plus mr-2"></i> Register Explorer</button>
+            
+            <div id="new-character-form" class="hidden bg-stone-850 p-4 rounded border border-stone-700 mb-6 space-y-3">
+                <h3 class="text-lg text-amber-600">New Explorer</h3>
+                <input type="text" id="char-name" class="input-aos" placeholder="Character Name">
+                <input type="text" id="char-race" class="input-aos" placeholder="Ancestry / Race (e.g. Wood Elf)">
+                <input type="text" id="char-class" class="input-aos" placeholder="Class (e.g. Ranger)">
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="number" id="char-level" class="input-aos" placeholder="Level" value="1">
+                    <input type="number" id="char-xp" class="input-aos" placeholder="Starting XP" value="0">
+                </div>
+                <div class="flex gap-2 pt-2">
+                    <button onclick="saveCharacter()" class="btn-aos flex-1">Save</button>
+                    <button onclick="toggleNewCharacterForm()" class="btn-aos btn-stone flex-1">Cancel</button>
+                </div>
+            </div>
+
+            <div id="roster-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </section>
+
+        <!-- EXPEDITION & CALENDAR TAB -->
+        <section id="tab-expedition" class="tab-content">
+            <!-- Calendar System -->
+            <div class="bg-stone-850 p-4 rounded border border-stone-700 mb-6 shadow-md flex items-center justify-between">
+                <div>
+                    <h3 class="text-amber-600 cinzel text-sm font-bold uppercase tracking-widest mb-1">Campaign Date</h3>
+                    <div class="text-xl text-stone-200" id="campaign-date-display">Day 1, Month 1, 345 PFK</div>
+                </div>
+                <div class="flex space-x-2">
+                    <button onclick="advanceTime(1)" class="btn-aos btn-stone px-3 py-2 text-xs" title="Advance 1 Day">+1 Day</button>
+                    <button onclick="advanceTime(7)" class="btn-aos btn-stone px-3 py-2 text-xs" title="Advance 1 Week">+1 Wk</button>
+                </div>
+            </div>
+
+            <h2 class="text-2xl text-stone-100 mb-4 border-b border-stone-700 pb-2">Expedition Board</h2>
+            <p class="text-stone-400 text-sm mb-4">Select characters actively braving the wilds.</p>
+            <div id="expedition-list" class="space-y-3"></div>
+        </section>
+
+        <!-- LEDGER TAB -->
+        <section id="tab-ledger" class="tab-content">
+            <h2 class="text-2xl text-stone-100 mb-4 border-b border-stone-700 pb-2">Distribute Spoils</h2>
+
+            <div class="bg-stone-850 p-4 rounded border border-stone-700 mb-6 shadow-md space-y-3">
+                <h3 class="text-lg text-stone-200"><i class="fa-solid fa-star text-amber-500 mr-2"></i> Award Experience</h3>
+                <input type="number" id="award-xp-amount" class="input-aos" placeholder="Amount of XP (e.g. 300)">
+                <div class="flex items-center text-sm text-stone-300">
+                    <input type="checkbox" id="xp-split" class="mr-2 accent-amber-600 w-4 h-4">
+                    <label for="xp-split">Split evenly among active party</label>
+                </div>
+                <button onclick="awardXP()" class="btn-aos w-full mt-2">Grant XP</button>
+            </div>
+
+            <div class="bg-stone-850 p-4 rounded border border-stone-700 mb-6 shadow-md space-y-3">
+                <h3 class="text-lg text-stone-200"><i class="fa-solid fa-coins text-yellow-500 mr-2"></i> Distribute Wealth</h3>
+                <input type="number" id="award-gold-amount" class="input-aos" placeholder="Gold Pieces (e.g. 50)">
+                <div class="flex items-center text-sm text-stone-300">
+                    <input type="checkbox" id="gold-split" class="mr-2 accent-amber-600 w-4 h-4">
+                    <label for="gold-split">Split evenly among active party</label>
+                </div>
+                <button onclick="awardGold()" class="btn-amber btn-aos w-full mt-2">Distribute Gold</button>
+            </div>
+
+            <div class="bg-stone-850 p-4 rounded border border-stone-700 shadow-md space-y-3">
+                <h3 class="text-lg text-stone-200"><i class="fa-solid fa-khanda text-stone-400 mr-2"></i> Award Artifact</h3>
+                <select id="award-item-target" class="input-aos"></select>
+                <input type="text" id="award-item-name" class="input-aos" placeholder="Item Name / Desc">
+                <button onclick="awardItem()" class="btn-aos btn-stone w-full mt-2">Give Item</button>
+            </div>
+        </section>
+
+        <!-- TOWN & DOWNTIME TAB -->
+        <section id="tab-town" class="tab-content">
+            <div class="flex justify-between items-center mb-4 border-b border-stone-700 pb-2">
+                <h2 class="text-2xl text-stone-100">Vanguard's Reach</h2>
+                <div class="text-right">
+                    <span class="text-[10px] text-stone-400 block uppercase">Guild Treasury</span>
+                    <div class="flex items-center bg-stone-900 border border-stone-700 rounded px-2 py-1">
+                        <i class="fa-solid fa-coins text-yellow-500 text-xs mr-2"></i>
+                        <input type="number" id="guild-treasury" class="bg-transparent text-white w-16 text-right outline-none text-sm font-bold" value="0" onchange="updateTreasury(this.value)">
+                        <span class="text-stone-400 text-xs ml-1">gp</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Town Improvements -->
+            <h3 class="text-lg text-amber-600 mb-3 cinzel">Town Improvements</h3>
+            <div class="grid grid-cols-1 gap-3 mb-8" id="improvements-list"></div>
+
+            <!-- Downtime Intent -->
+            <h3 class="text-lg text-amber-600 mb-3 cinzel flex justify-between items-center">
+                Downtime Actions
+                <button onclick="toggleDowntimeForm()" class="text-xs bg-stone-800 border border-stone-600 px-2 py-1 rounded text-stone-300"><i class="fa-solid fa-plus"></i> Request</button>
+            </h3>
+
+            <!-- Request Form -->
+            <div id="downtime-request-form" class="hidden bg-stone-850 p-4 rounded border border-stone-700 mb-6 shadow-md space-y-3">
+                <h4 class="text-stone-300 text-sm font-bold border-b border-stone-700 pb-1">Log Downtime Intent</h4>
+                
+                <div><label class="block text-stone-400 text-xs mb-1">Explorer</label><select id="dt-character" class="input-aos py-2"></select></div>
+                <div>
+                    <label class="block text-stone-400 text-xs mb-1">Action</label>
+                    <select id="dt-action" class="input-aos py-2">
+                        <option value="train">Training (Gain XP)</option>
+                        <option value="craft">Frontier Forge (Craft Gear/Weapons)</option>
+                        <option value="alchemy">Arcanist's Hall (Alchemy/Scrolls)</option>
+                        <option value="beast">Beast Pens (Train Mounts)</option>
+                        <option value="research">Cartographer's Study (Research Lore)</option>
+                        <option value="trade">Trade (Fence Artifacts)</option>
+                        <option value="rest">Guild Infirmary (Recover/Heal)</option>
+                    </select>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-2">
+                    <div><label class="block text-stone-400 text-xs mb-1">Weeks</label><input type="number" id="dt-weeks" class="input-aos" value="1" min="1"></div>
+                    <div><label class="block text-stone-400 text-xs mb-1">Stat Modifier</label><input type="number" id="dt-mod" class="input-aos" placeholder="e.g. +3" value="0"></div>
+                </div>
+
+                <div id="dt-extra-inputs" class="hidden">
+                    <label class="block text-stone-400 text-xs mb-1">Target Item / Value / Notes</label>
+                    <input type="text" id="dt-notes" class="input-aos" placeholder="e.g. 200gp Chalice">
+                </div>
+
+                <button onclick="submitDowntimeRequest()" class="btn-aos btn-amber w-full mt-2">Submit Request</button>
+            </div>
+
+            <!-- Pending Requests & Log -->
+            <div id="pending-downtime-list" class="space-y-2 mb-6"></div>
+            <h4 class="text-stone-400 text-xs uppercase tracking-wide border-b border-stone-800 pb-1 mb-2">Resolution Log</h4>
+            <div id="downtime-log" class="space-y-2 text-sm"></div>
+        </section>
+
+        <!-- NOTES TAB -->
+        <section id="tab-notes" class="tab-content h-full flex flex-col">
+            <h2 class="text-2xl text-stone-100 mb-4 border-b border-stone-700 pb-2">Expedition Notes</h2>
+            <textarea id="campaign-notes" class="input-aos flex-1 resize-none font-mono text-sm leading-relaxed bg-stone-900 border-stone-700" placeholder="e.g. Hex 0402: Uncovered an overgrown altar..."></textarea>
+        </section>
+    </main>
+
+    <!-- Nav -->
+    <nav class="bg-stone-900 border-t border-stone-800 flex justify-around items-center h-16 fixed bottom-0 w-full z-20 shrink-0">
+        <button onclick="switchTab('roster')" id="nav-roster" class="nav-item active flex flex-col items-center justify-center w-full h-full text-stone-500 transition-colors">
+            <i class="fa-solid fa-users text-lg mb-1"></i><span class="text-[10px] uppercase font-bold tracking-wider">Roster</span>
+        </button>
+        <button onclick="switchTab('expedition')" id="nav-expedition" class="nav-item flex flex-col items-center justify-center w-full h-full text-stone-500 transition-colors">
+            <i class="fa-solid fa-map text-lg mb-1"></i><span class="text-[10px] uppercase font-bold tracking-wider">Journey</span>
+        </button>
+        <button onclick="switchTab('ledger')" id="nav-ledger" class="nav-item flex flex-col items-center justify-center w-full h-full text-stone-500 transition-colors">
+            <i class="fa-solid fa-gem text-lg mb-1"></i><span class="text-[10px] uppercase font-bold tracking-wider">Spoils</span>
+        </button>
+        <button onclick="switchTab('town')" id="nav-town" class="nav-item flex flex-col items-center justify-center w-full h-full text-stone-500 transition-colors">
+            <i class="fa-solid fa-hammer text-lg mb-1"></i><span class="text-[10px] uppercase font-bold tracking-wider">Town</span>
+        </button>
+        <button onclick="switchTab('notes')" id="nav-notes" class="nav-item flex flex-col items-center justify-center w-full h-full text-stone-500 transition-colors">
+            <i class="fa-solid fa-scroll text-lg mb-1"></i><span class="text-[10px] uppercase font-bold tracking-wider">Notes</span>
+        </button>
+    </nav>
+
+    <!-- Modals -->
+    <!-- New Campaign Modal -->
+    <div id="modal-new-campaign" class="hidden fixed inset-0 bg-black bg-opacity-80 z-50 flex items-center justify-center p-4">
+        <div class="bg-stone-900 border border-stone-700 rounded p-4 w-full max-w-sm shadow-xl">
+            <h3 class="text-amber-600 cinzel text-lg font-bold mb-3 border-b border-stone-700 pb-2">Start New Campaign</h3>
+            <input type="text" id="new-campaign-name" class="input-aos mb-4" placeholder="Enter Campaign Name">
+            <div class="flex space-x-2">
+                <button onclick="createNewCampaign()" class="btn-aos flex-1">Create</button>
+                <button onclick="toggleNewCampaignModal()" class="btn-aos btn-stone flex-1">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Alert Modal -->
+    <div id="custom-alert" class="hidden fixed top-20 left-1/2 transform -translate-x-1/2 bg-stone-800 border border-amber-600 text-stone-200 px-6 py-3 rounded shadow-lg z-50 cinzel tracking-wide transition-opacity duration-300 text-center text-sm min-w-[250px] pointer-events-none">
+    </div>
+
+    <!-- App Logic & Firebase -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global State Wrapper
+        window.aosState = {
+            currentId: 'default',
+            campaigns: {
+                'default': {
+                    name: "Aeranos Outpost",
+                    characters: [],
+                    activeExpeditionIds: [],
+                    logs: [],
+                    treasury: 0,
+                    notes: "",
+                    improvements: { cartographer: false, arcanist: false, beasts: false, infirmary: false, forwardCamps: [] },
+                    calendar: { day: 1, month: 1, year: 345 },
+                    pendingDowntime: []
+                }
+            }
+        };
+
+        const improvementsData = {
+            cartographer: { name: "Cartographer’s Study", cost: 1500, desc: "+2 Navigate. Adv on Research." },
+            arcanist: { name: "Arcanist’s Hall", cost: 2000, desc: "Adv on Alchemy. Craft magic items." },
+            beasts: { name: "The Beast Pens", cost: 2000, desc: "Unlock exotic mounts for travel." },
+            infirmary: { name: "Guild Infirmary", cost: 3000, desc: "Auto-cures injuries upon return." }
+        };
+
+        let db, auth, userDocRef, isSaving = false;
+
+        // Helper to get active campaign
+        const getCamp = () => window.aosState.campaigns[window.aosState.currentId];
+
+        // ================= FIREBASE INIT =================
+        const initFirebase = async () => {
+            try {
+                if (typeof __firebase_config === 'undefined') {
+                    updateCloudStatus('Local Mode (No Sync)', 'text-stone-500');
+                    refreshAllViews();
+                    return;
+                }
+
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                onAuthStateChanged(auth, (u) => {
+                    if (u) {
+                        const appId = (typeof __app_id !== 'undefined' && __app_id) ? __app_id : 'default-app-id';
+                        userDocRef = doc(db, 'artifacts', appId, 'users', u.uid, 'campaignData', 'ledger');
+                        setupCloudListener();
+                    }
+                });
+            } catch (e) {
+                updateCloudStatus('Network Error', 'text-red-500');
+                console.error("Firebase Init Failed:", e);
+                refreshAllViews();
+            }
+        };
+
+        const migrateState = (data) => {
+            // Protect against old flat formats and guarantee data integrity
+            if (data.characters && !data.campaigns) {
+                return {
+                    currentId: 'legacy',
+                    campaigns: {
+                        'legacy': {
+                            name: "Legacy Campaign",
+                            characters: data.characters || [],
+                            activeExpeditionIds: data.activeExpeditionIds || [],
+                            logs: data.logs || [],
+                            treasury: data.treasury || 0,
+                            notes: data.notes || "",
+                            improvements: {
+                                cartographer: data.improvements?.cartographer || false,
+                                arcanist: data.improvements?.arcanist || false,
+                                beasts: data.improvements?.beasts || false,
+                                infirmary: data.improvements?.infirmary || false,
+                                forwardCamps: data.improvements?.forwardCamps || []
+                            },
+                            calendar: data.calendar || { day: 1, month: 1, year: 345 },
+                            pendingDowntime: data.pendingDowntime || []
+                        }
+                    }
+                };
+            }
+            return { ...window.aosState, ...data };
+        };
+
+        const setupCloudListener = () => {
+            updateCloudStatus('Syncing...', 'text-amber-500');
+            onSnapshot(userDocRef, (snapshot) => {
+                if (snapshot.exists()) {
+                    window.aosState = migrateState(snapshot.data());
+                    refreshAllViews();
+                } else {
+                    saveToCloud();
+                }
+                updateCloudStatus('Synced', 'text-emerald-500');
+            }, (error) => {
+                updateCloudStatus('Offline', 'text-red-500');
+            });
+        };
+
+        window.saveToCloud = async () => {
+            if (!userDocRef || isSaving) return;
+            isSaving = true;
+            updateCloudStatus('Saving...', 'text-amber-500');
+            try {
+                // Stringify and parse to forcefully strip out any undefined properties that cause cloud rejection
+                const cleanState = JSON.parse(JSON.stringify(window.aosState));
+                await setDoc(userDocRef, cleanState);
+                updateCloudStatus('Synced', 'text-emerald-500');
+            } catch (e) {
+                updateCloudStatus('Save Failed', 'text-red-500');
+                console.error(e);
+            }
+            isSaving = false;
+        };
+
+        function updateCloudStatus(text, colorClass) {
+            document.getElementById('cloud-text').innerText = text;
+            const icon = document.getElementById('cloud-icon');
+            icon.className = `fa-solid fa-cloud ${colorClass}`;
+        }
+        
+        // ================= MANUAL IMPORT / EXPORT (LOCAL MODE FALLBACK) =================
+        window.exportData = () => {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(window.aosState));
+            const downloadAnchorNode = document.createElement('a');
+            downloadAnchorNode.setAttribute("href", dataStr);
+            downloadAnchorNode.setAttribute("download", "aos_campaign_ledger.json");
+            document.body.appendChild(downloadAnchorNode); 
+            downloadAnchorNode.click();
+            downloadAnchorNode.remove();
+            alertCustom("Ledger exported to file.");
+        };
+
+        window.importData = (event) => {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const importedState = JSON.parse(e.target.result);
+                    if (importedState && importedState.campaigns) {
+                        window.aosState = importedState;
+                        window.saveToCloud(); // Syncs if connected, otherwise just updates local state
+                        refreshAllViews();
+                        alertCustom("Ledger successfully loaded!");
+                    } else {
+                        alertCustom("Invalid ledger file.");
+                    }
+                } catch (error) {
+                    alertCustom("Error reading file.");
+                }
+                event.target.value = ''; // Reset file input
+            };
+            reader.readAsText(file);
+        };
+
+        // ================= CAMPAIGN MANAGEMENT =================
+        window.toggleNewCampaignModal = () => {
+            document.getElementById('modal-new-campaign').classList.toggle('hidden');
+        };
+
+        window.createNewCampaign = () => {
+            const name = document.getElementById('new-campaign-name').value.trim();
+            if (!name) return alertCustom("Campaign needs a name!");
+            
+            const id = "camp_" + Date.now().toString();
+            window.aosState.campaigns[id] = {
+                name: name,
+                characters: [],
+                activeExpeditionIds: [],
+                logs: [],
+                treasury: 0,
+                notes: "",
+                improvements: { cartographer: false, arcanist: false, beasts: false, infirmary: false, forwardCamps: [] },
+                calendar: { day: 1, month: 1, year: 345 },
+                pendingDowntime: []
+            };
+            
+            window.aosState.currentId = id;
+            document.getElementById('new-campaign-name').value = '';
+            toggleNewCampaignModal();
+            window.saveToCloud();
+            refreshAllViews();
+            alertCustom("New Campaign Started.");
+        };
+
+        window.switchCampaign = (id) => {
+            if (!window.aosState.campaigns[id]) return;
+            window.aosState.currentId = id;
+            window.saveToCloud();
+            refreshAllViews();
+        };
+
+        function renderCampaignSelector() {
+            const selector = document.getElementById('campaign-selector');
+            selector.innerHTML = '';
+            for (let id in window.aosState.campaigns) {
+                const selected = id === window.aosState.currentId ? 'selected' : '';
+                selector.innerHTML += `<option value="${id}" ${selected}>${window.aosState.campaigns[id].name}</option>`;
+            }
+        }
+
+        // ================= UI & LOGIC =================
+        window.switchTab = (tabId) => {
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            document.getElementById(`tab-${tabId}`).classList.add('active');
+            document.getElementById(`nav-${tabId}`).classList.add('active');
+            refreshAllViews();
+        };
+
+        const refreshAllViews = () => {
+            renderCampaignSelector();
+            renderRoster();
+            renderExpeditionBoard();
+            renderCalendar();
+            renderLedgerTargets();
+            renderTown();
+            
+            document.getElementById('guild-treasury').value = getCamp().treasury || 0;
+            const notesEl = document.getElementById('campaign-notes');
+            if (document.activeElement !== notesEl) notesEl.value = getCamp().notes || "";
+        };
+
+        // --- Notes ---
+        document.getElementById('campaign-notes').addEventListener('input', (e) => {
+            getCamp().notes = e.target.value;
+            debounceSave();
+        });
+
+        let saveTimeout;
+        function debounceSave() {
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(window.saveToCloud, 1500);
+        }
+
+        // --- Calendar ---
+        function renderCalendar() {
+            const cal = getCamp().calendar;
+            document.getElementById('campaign-date-display').innerText = `Day ${cal.day}, Month ${cal.month}, ${cal.year} PFK`;
+        }
+
+        window.advanceTime = (days) => {
+            let cal = getCamp().calendar;
+            cal.day += days;
+            while (cal.day > 30) { cal.day -= 30; cal.month += 1; }
+            while (cal.month > 12) { cal.month -= 12; cal.year += 1; }
+            window.saveToCloud();
+            renderCalendar();
+        };
+
+        // --- Roster ---
+        let editingCharId = null;
+
+        window.toggleNewCharacterForm = () => document.getElementById('new-character-form').classList.toggle('hidden');
+
+        window.saveCharacter = () => {
+            const name = document.getElementById('char-name').value.trim();
+            if (!name) return alertCustom("Hero requires a name!");
+            
+            getCamp().characters.push({
+                id: Date.now().toString(),
+                name,
+                race: document.getElementById('char-race').value.trim() || 'Unknown',
+                charClass: document.getElementById('char-class').value.trim() || 'Unknown',
+                level: parseInt(document.getElementById('char-level').value) || 1,
+                xp: parseInt(document.getElementById('char-xp').value) || 0,
+                gold: 0,
+                items: [],
+                notes: ""
+            });
+
+            document.querySelectorAll('#new-character-form input').forEach(i => i.value = '');
+            toggleNewCharacterForm();
+            window.saveToCloud();
+            refreshAllViews();
+        };
+
+        window.deleteCharacter = (id) => {
+            getCamp().characters = getCamp().characters.filter(c => c.id !== id);
+            getCamp().activeExpeditionIds = getCamp().activeExpeditionIds.filter(eid => eid !== id);
+            window.saveToCloud();
+            refreshAllViews();
+            alertCustom("Explorer erased from ledger.");
+        };
+
+        window.editCharacter = (id) => { editingCharId = id; renderRoster(); };
+
+        window.saveEdit = (id) => {
+            const char = getCamp().characters.find(c => c.id === id);
+            if(char) {
+                char.name = document.getElementById(`edit-name-${id}`).value;
+                char.race = document.getElementById(`edit-race-${id}`).value;
+                char.charClass = document.getElementById(`edit-class-${id}`).value;
+                char.level = parseInt(document.getElementById(`edit-level-${id}`).value) || char.level;
+                char.xp = parseInt(document.getElementById(`edit-xp-${id}`).value) || char.xp;
+                char.gold = parseInt(document.getElementById(`edit-gold-${id}`).value) || char.gold;
+                char.notes = document.getElementById(`edit-notes-${id}`).value;
+            }
+            editingCharId = null;
+            window.saveToCloud();
+            refreshAllViews();
+        };
+
+        window.cancelEdit = () => { editingCharId = null; renderRoster(); };
+
+        function renderRoster() {
+            const container = document.getElementById('roster-list');
+            container.innerHTML = '';
+            
+            getCamp().characters.forEach(c => {
+                const isActive = getCamp().activeExpeditionIds.includes(c.id);
+                const card = document.createElement('div');
+                card.className = `bg-stone-850 rounded p-4 border relative ${isActive ? 'border-amber-600' : 'border-stone-700'}`;
+                
+                if (editingCharId === c.id) {
+                    card.innerHTML = `
+                        <input type="text" id="edit-name-${c.id}" class="input-aos mb-2 font-bold" value="${c.name}">
+                        <div class="grid grid-cols-2 gap-2 mb-2">
+                            <input type="text" id="edit-race-${c.id}" class="input-aos" placeholder="Race" value="${c.race}">
+                            <input type="text" id="edit-class-${c.id}" class="input-aos" placeholder="Class" value="${c.charClass}">
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 mb-2 text-xs">
+                            <div><label class="text-stone-400">Level</label><input type="number" id="edit-level-${c.id}" class="input-aos px-1" value="${c.level}"></div>
+                            <div><label class="text-stone-400">XP</label><input type="number" id="edit-xp-${c.id}" class="input-aos px-1" value="${c.xp}"></div>
+                            <div><label class="text-stone-400">Gold</label><input type="number" id="edit-gold-${c.id}" class="input-aos px-1" value="${c.gold}"></div>
+                        </div>
+                        <textarea id="edit-notes-${c.id}" class="input-aos text-xs mb-2 h-16 resize-none" placeholder="Personal Notes...">${c.notes || ''}</textarea>
+                        <div class="flex gap-2">
+                            <button onclick="saveEdit('${c.id}')" class="btn-aos px-2 py-1 text-xs flex-1">Save</button>
+                            <button onclick="cancelEdit()" class="btn-aos btn-stone px-2 py-1 text-xs flex-1">Cancel</button>
+                        </div>
+                    `;
+                } else {
+                    let itemsHtml = c.items.length > 0 ? `<div class="mt-2 text-xs text-stone-400 border-t border-stone-700 pt-2 break-words"><b>Gear:</b> ${c.items.join(', ')}</div>` : '';
+                    let notesHtml = c.notes ? `<div class="mt-2 text-[10px] text-stone-500 italic break-words border-t border-stone-800 pt-1">${c.notes}</div>` : '';
+                    
+                    card.innerHTML = `
+                        <div class="flex justify-between items-start mb-1">
+                            <h3 class="text-lg text-stone-100 cinzel font-bold">${c.name}</h3>
+                            <div class="flex space-x-3 text-stone-500">
+                                <button onclick="editCharacter('${c.id}')" class="hover:text-amber-500"><i class="fa-solid fa-pen-to-square"></i></button>
+                                <button onclick="deleteCharacter('${c.id}')" class="hover:text-red-500"><i class="fa-solid fa-trash"></i></button>
+                            </div>
+                        </div>
+                        <div class="text-xs text-amber-600 mb-2 font-bold tracking-wide">${c.race} ${c.charClass}</div>
+                        <div class="grid grid-cols-3 gap-2 text-xs">
+                            <div class="bg-stone-900 p-1.5 rounded border border-stone-800 text-center"><span class="text-stone-400 block text-[10px]">Level</span>${c.level}</div>
+                            <div class="bg-stone-900 p-1.5 rounded border border-stone-800 text-center"><span class="text-stone-400 block text-[10px]">XP</span>${c.xp}</div>
+                            <div class="bg-stone-900 p-1.5 rounded border border-stone-800 text-center"><span class="text-stone-400 block text-[10px]">Gold</span>${c.gold}</div>
+                        </div>
+                        ${itemsHtml}
+                        ${notesHtml}
+                        ${isActive ? '<div class="absolute -top-2 -right-2 bg-emerald-700 text-white text-[9px] px-2 py-0.5 rounded-full uppercase tracking-wider shadow border border-emerald-900">Active</div>' : ''}
+                    `;
+                }
+                container.appendChild(card);
+            });
+        }
+
+        // --- Expedition ---
+        function renderExpeditionBoard() {
+            const container = document.getElementById('expedition-list');
+            container.innerHTML = getCamp().characters.length === 0 ? '<p class="text-stone-500 italic">No explorers in roster.</p>' : '';
+
+            getCamp().characters.forEach(c => {
+                const isChecked = getCamp().activeExpeditionIds.includes(c.id) ? 'checked' : '';
+                const bgClass = isChecked ? 'bg-stone-800 border-emerald-800' : 'bg-stone-850 border-stone-700';
+
+                container.innerHTML += `
+                    <div class="flex items-center p-4 rounded border ${bgClass} transition-colors">
+                        <input type="checkbox" id="exp-${c.id}" class="w-6 h-6 mr-4 accent-emerald-700 rounded bg-stone-900" onchange="toggleExpedition('${c.id}')" ${isChecked}>
+                        <label for="exp-${c.id}" class="flex-1 cursor-pointer">
+                            <div class="text-lg cinzel text-stone-200">${c.name}</div>
+                            <div class="text-xs text-stone-500 uppercase">${c.charClass}</div>
+                        </label>
+                    </div>
+                `;
+            });
+            document.getElementById('expedition-status').innerText = `Active: ${getCamp().activeExpeditionIds.length}`;
+        }
+
+        window.toggleExpedition = (id) => {
+            const camp = getCamp();
+            const idx = camp.activeExpeditionIds.indexOf(id);
+            if (idx > -1) camp.activeExpeditionIds.splice(idx, 1);
+            else camp.activeExpeditionIds.push(id);
+            window.saveToCloud();
+            refreshAllViews();
+        };
+
+        // --- Ledger/Spoils ---
+        function renderLedgerTargets() {
+            const sel = document.getElementById('award-item-target');
+            sel.innerHTML = '<option value="">-- Select Explorer --</option>';
+            getCamp().characters.forEach(c => {
+                if (getCamp().activeExpeditionIds.includes(c.id)) sel.innerHTML += `<option value="${c.id}">${c.name}</option>`;
+            });
+        }
+
+        window.awardXP = () => {
+            const camp = getCamp();
+            const amount = parseInt(document.getElementById('award-xp-amount').value);
+            const isSplit = document.getElementById('xp-split').checked;
+            
+            if (!amount) return alertCustom("Invalid XP amount.");
+            if (camp.activeExpeditionIds.length === 0) return alertCustom("No active expedition!");
+            
+            const perPerson = isSplit ? Math.floor(amount / camp.activeExpeditionIds.length) : amount;
+
+            camp.characters.forEach(c => {
+                if (camp.activeExpeditionIds.includes(c.id)) c.xp += perPerson;
+            });
+
+            document.getElementById('award-xp-amount').value = '';
+            alertCustom(isSplit ? `Split ${amount} XP (${perPerson} each)` : `Awarded ${perPerson} XP to all!`);
+            window.saveToCloud();
+            refreshAllViews();
+        };
+
+        window.awardGold = () => {
+            const camp = getCamp();
+            const amount = parseInt(document.getElementById('award-gold-amount').value);
+            const isSplit = document.getElementById('gold-split').checked;
+
+            if (!amount) return;
+            if (camp.activeExpeditionIds.length === 0) return alertCustom("No active expedition!");
+            
+            const perPerson = isSplit ? Math.floor(amount / camp.activeExpeditionIds.length) : amount;
+
+            camp.characters.forEach(c => {
+                if (camp.activeExpeditionIds.includes(c.id)) c.gold += perPerson;
+            });
+
+            document.getElementById('award-gold-amount').value = '';
+            alertCustom(isSplit ? `Split ${amount} GP (${perPerson} each)` : `Awarded ${perPerson} GP to all!`);
+            window.saveToCloud();
+            refreshAllViews();
+        };
+
+        window.awardItem = () => {
+            const camp = getCamp();
+            const item = document.getElementById('award-item-name').value.trim();
+            const tid = document.getElementById('award-item-target').value;
+            
+            if (!item) return alertCustom("Enter an item description.");
+            if (!tid) return alertCustom("Select an explorer.");
+            
+            const char = camp.characters.find(c => c.id === tid);
+            if (char) {
+                char.items.push(item);
+                document.getElementById('award-item-name').value = '';
+                alertCustom(`Artifact awarded to ${char.name}!`);
+                window.saveToCloud();
+                refreshAllViews();
+            }
+        };
+
+        // --- Town (Treasury, Improvements & Downtime) ---
+        window.updateTreasury = (val) => {
+            getCamp().treasury = parseInt(val) || 0;
+            window.saveToCloud();
+        };
+
+        window.toggleImprovement = (key) => {
+            const camp = getCamp();
+            const imp = improvementsData[key];
+            if (!camp.improvements[key]) {
+                if (camp.treasury < imp.cost) return alertCustom("Not enough gold in the Guild Treasury!");
+                camp.treasury -= imp.cost;
+                camp.improvements[key] = true;
+                alertCustom(`${imp.name} constructed!`);
+            } else {
+                camp.improvements[key] = false;
+                camp.treasury += imp.cost; // Refund
+            }
+            window.saveToCloud();
+            refreshAllViews();
+        };
+
+        window.addForwardCamp = () => {
+            const camp = getCamp();
+            const name = document.getElementById('fc-name').value.trim();
+            const hex = document.getElementById('fc-hex').value.trim();
+            if (!name || !hex) return alertCustom("Camp Name and Hex # required.");
+            if (camp.treasury < 5000) return alertCustom("Not enough gold (5,000 required).");
+
+            if (!camp.improvements.forwardCamps) camp.improvements.forwardCamps = [];
+
+            camp.treasury -= 5000;
+            camp.improvements.forwardCamps.push({ id: Date.now().toString(), name, hex });
+            
+            document.getElementById('fc-name').value = '';
+            document.getElementById('fc-hex').value = '';
+            
+            alertCustom("Forward Camp Established!");
+            window.saveToCloud();
+            refreshAllViews();
+        };
+
+        window.removeForwardCamp = (id) => {
+            const camp = getCamp();
+            camp.improvements.forwardCamps = camp.improvements.forwardCamps.filter(c => c.id !== id);
+            camp.treasury += 5000; // Refund
+            window.saveToCloud();
+            refreshAllViews();
+            alertCustom("Camp removed and refunded.");
+        };
+
+        document.getElementById('dt-action').addEventListener('change', (e) => {
+            const val = e.target.value;
+            const extra = document.getElementById('dt-extra-inputs');
+            if(val === 'trade' || val === 'craft' || val === 'alchemy' || val === 'beast') {
+                extra.classList.remove('hidden');
+                document.getElementById('dt-notes').placeholder = val === 'trade' ? 'Item Base Value (e.g. 200)' : 'Target Item Description';
+            } else {
+                extra.classList.add('hidden');
+            }
+        });
+
+        window.toggleDowntimeForm = () => {
+            document.getElementById('downtime-request-form').classList.toggle('hidden');
+        };
+
+        window.submitDowntimeRequest = () => {
+            const camp = getCamp();
+            const charId = document.getElementById('dt-character').value;
+            if(!charId) return alertCustom("Select a character.");
+            
+            const req = {
+                id: Date.now().toString(),
+                charId: charId,
+                action: document.getElementById('dt-action').value,
+                weeks: parseInt(document.getElementById('dt-weeks').value) || 1,
+                mod: parseInt(document.getElementById('dt-mod').value) || 0,
+                notes: document.getElementById('dt-notes').value.trim()
+            };
+
+            camp.pendingDowntime.push(req);
+            
+            document.getElementById('dt-weeks').value = '1';
+            document.getElementById('dt-mod').value = '0';
+            document.getElementById('dt-notes').value = '';
+            toggleDowntimeForm();
+            window.saveToCloud();
+            refreshAllViews();
+            alertCustom("Intent logged.");
+        };
+
+        window.resolveRequest = (reqId) => {
+            const camp = getCamp();
+            const reqIndex = camp.pendingDowntime.findIndex(r => r.id === reqId);
+            if (reqIndex === -1) return;
+            const req = camp.pendingDowntime[reqIndex];
+            const char = camp.characters.find(c => c.id === req.charId);
+            if (!char) return;
+
+            // Roll Engine
+            const d20 = Math.floor(Math.random() * 20) + 1;
+            let total = d20 + req.mod;
+            
+            let logText = "";
+            let color = "text-emerald-500";
+            
+            if (req.action === 'train') {
+                total += req.weeks; // +1 per week
+                const DC = 10 + char.level;
+                const success = total >= DC;
+                const xpGain = success ? (100 * req.weeks) : (50 * req.weeks);
+                char.xp += xpGain;
+                logText = success ? `Success vs DC ${DC}! Gained ${xpGain} XP.` : `Failure vs DC ${DC}. Gained ${xpGain} XP.`;
+                if (!success) color = "text-stone-400";
+            } 
+            else if (req.action === 'trade') {
+                const baseVal = parseInt(req.notes) || 0;
+                let multiplier = 1.0;
+                if (total <= 9) { multiplier = 0.5; color = "text-red-400"; logText = "Critical Fail: Gouged (-50%)."; }
+                else if (total <= 13) { multiplier = 1.0; color = "text-stone-400"; logText = "Impatient Sale (Base Value)."; }
+                else if (total <= 18) { multiplier = 1.25; logText = "Success: Excellent Haggling (+25%)."; }
+                else { multiplier = 1.5; logText = "Total Success: Bidding War (+50%)!"; }
+                
+                const profit = Math.floor(baseVal * multiplier);
+                char.gold += profit;
+                logText += ` Sold for ${profit} gp.`;
+            }
+            else if (req.action === 'rest') {
+                logText = 'Recovered from exhaustion and lingering curses.';
+            }
+            else {
+                const DC = 10 + char.level; 
+                if (req.action === 'research' && camp.improvements.cartographer) {
+                    const advD20 = Math.floor(Math.random() * 20) + 1;
+                    const bestD20 = Math.max(d20, advD20);
+                    total = bestD20 + req.mod;
+                    logText += "(Adv from Study) ";
+                }
+                const success = total >= DC;
+                logText += success ? `Success vs DC ${DC}. Task complete: ${req.notes}` : `Failure vs DC ${DC}. Attempt failed.`;
+                if(!success) color = "text-red-400";
+            }
+
+            const header = `<strong class="text-stone-200">${char.name}</strong> spent ${req.weeks}w on <em>${req.action}</em>. [Roll: ${d20} + ${req.mod} = ${total}]`;
+            camp.logs.unshift(`
+                <div class="bg-stone-900 border-l-2 border-amber-600 p-2 rounded text-stone-400 mb-2">
+                    ${header} <br><span class="${color}">${logText}</span>
+                </div>
+            `);
+
+            // Remove from pending
+            camp.pendingDowntime.splice(reqIndex, 1);
+            
+            window.saveToCloud();
+            refreshAllViews();
+        };
+
+        window.deleteRequest = (reqId) => {
+            const camp = getCamp();
+            camp.pendingDowntime = camp.pendingDowntime.filter(r => r.id !== reqId);
+            window.saveToCloud();
+            refreshAllViews();
+        };
+
+        function renderTown() {
+            const camp = getCamp();
+            
+            // Dropdown
+            const select = document.getElementById('dt-character');
+            const prevVal = select.value;
+            select.innerHTML = '<option value="">-- Select Explorer --</option>';
+            camp.characters.forEach(c => select.innerHTML += `<option value="${c.id}">${c.name}</option>`);
+            if (prevVal) select.value = prevVal;
+
+            // Standard Improvements
+            const impContainer = document.getElementById('improvements-list');
+            impContainer.innerHTML = '';
+            for (let [key, data] of Object.entries(improvementsData)) {
+                const isUnlocked = camp.improvements[key];
+                const bgClass = isUnlocked ? 'unlocked' : 'locked bg-stone-850';
+                const btnText = isUnlocked ? '<i class="fa-solid fa-check mr-1"></i> Active' : `${data.cost} gp`;
+                
+                impContainer.innerHTML += `
+                    <div class="improvement-card border rounded p-3 flex justify-between items-center ${bgClass}">
+                        <div>
+                            <div class="font-bold text-stone-200 cinzel text-sm">${data.name}</div>
+                            <div class="text-xs text-stone-400 mt-1">${data.desc}</div>
+                        </div>
+                        <button onclick="toggleImprovement('${key}')" class="btn-aos px-3 py-1 text-xs w-auto ${isUnlocked ? 'bg-emerald-900 border-emerald-600' : 'bg-stone-700 border-stone-600'}">${btnText}</button>
+                    </div>
+                `;
+            }
+
+            // Forward Camps Array Feature
+            let campsListHtml = '';
+            if (camp.improvements.forwardCamps) {
+                camp.improvements.forwardCamps.forEach(fc => {
+                    campsListHtml += `
+                        <div class="flex justify-between items-center bg-stone-900 border border-emerald-800 rounded px-2 py-1 mt-1">
+                            <div>
+                                <span class="text-emerald-500 font-bold text-xs">${fc.name}</span>
+                                <span class="text-stone-500 text-[10px] ml-2">Hex: ${fc.hex}</span>
+                            </div>
+                            <button onclick="removeForwardCamp('${fc.id}')" class="text-red-500 hover:text-red-400 text-xs px-2"><i class="fa-solid fa-trash"></i></button>
+                        </div>
+                    `;
+                });
+            }
+
+            impContainer.innerHTML += `
+                <div class="improvement-card border rounded p-3 bg-stone-850 border-stone-700">
+                    <div class="font-bold text-stone-200 cinzel text-sm">Forward Camps <span class="ml-2 text-amber-500">x${camp.improvements.forwardCamps?.length || 0}</span></div>
+                    <div class="text-xs text-stone-400 mt-1 mb-3">5000 gp ea. Safe rest deep in Zones 2/3.</div>
+                    <div class="flex space-x-2 mb-2">
+                        <input type="text" id="fc-name" class="input-aos py-1 text-xs" placeholder="Camp Name">
+                        <input type="text" id="fc-hex" class="input-aos py-1 text-xs w-24" placeholder="Hex #">
+                        <button onclick="addForwardCamp()" class="btn-aos px-3 py-1 text-xs whitespace-nowrap"><i class="fa-solid fa-plus"></i> Add</button>
+                    </div>
+                    <div class="space-y-1">${campsListHtml}</div>
+                </div>
+            `;
+
+            // Pending Requests
+            const pendingContainer = document.getElementById('pending-downtime-list');
+            pendingContainer.innerHTML = '';
+            if (camp.pendingDowntime.length > 0) {
+                pendingContainer.innerHTML = `<h4 class="text-amber-600 text-xs font-bold uppercase tracking-wide mb-2">Pending Actions</h4>`;
+                camp.pendingDowntime.forEach(req => {
+                    const char = camp.characters.find(c => c.id === req.charId);
+                    if(!char) return;
+                    pendingContainer.innerHTML += `
+                        <div class="bg-stone-800 border border-stone-600 p-2 rounded flex justify-between items-center">
+                            <div>
+                                <div class="text-sm font-bold text-stone-200">${char.name} <span class="text-stone-400 font-normal">wants to ${req.action} (${req.weeks}w)</span></div>
+                                <div class="text-xs text-stone-500">Mod: ${req.mod > 0 ? '+'+req.mod : req.mod} | Target: ${req.notes || 'N/A'}</div>
+                            </div>
+                            <div class="flex space-x-1">
+                                <button onclick="resolveRequest('${req.id}')" class="btn-aos bg-amber-700 border-amber-600 px-2 py-1 text-[10px]">Roll</button>
+                                <button onclick="deleteRequest('${req.id}')" class="btn-aos btn-red px-2 py-1 text-[10px]"><i class="fa-solid fa-xmark"></i></button>
+                            </div>
+                        </div>
+                    `;
+                });
+            }
+
+            // Logs
+            document.getElementById('downtime-log').innerHTML = camp.logs.slice(0, 8).join('');
+        }
+
+        // --- Custom Alert System ---
+        function alertCustom(message) {
+            const alertBox = document.getElementById('custom-alert');
+            alertBox.innerHTML = message;
+            alertBox.classList.remove('hidden');
+            alertBox.style.opacity = '1';
+            
+            setTimeout(() => {
+                alertBox.style.opacity = '0';
+                setTimeout(() => alertBox.classList.add('hidden'), 300);
+            }, 2000);
+        }
+
+        // Boot
+        initFirebase();
+        switchTab('roster');
+
+    </script>
+</body>
+</html>
